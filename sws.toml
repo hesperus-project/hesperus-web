@@ -1,0 +1,13 @@
+# Local preview. Run `static-web-server` from the repository root.
+[general]
+host = "127.0.0.1"
+port = 4173
+root = "dist"
+cache-control-headers = false
+
+[advanced]
+
+# Check for a newer file on every request, so a rebuild shows up on the next load.
+[[advanced.headers]]
+source = "**"
+headers = { Cache-Control = "no-cache" }

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="title">
+  <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+  <!-- Copyright (C) 2026 Hesperus contributors -->
+  <title id="title">Hesperus Project: the evening star in a twilight sky</title>
+  <defs>
+    <linearGradient id="sky" x1="0" y1="4.0" x2="0" y2="252.0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0b1633"/>
+      <stop offset="0.55" stop-color="#2c2f6e"/>
+      <stop offset="0.82" stop-color="#9a4a6a"/>
+      <stop offset="1" stop-color="#f08a4b"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="128.0" cy="128.0" r="62" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fff4d6" stop-opacity="0.9"/>
+      <stop offset="0.35" stop-color="#ffd98a" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#ffd98a" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect x="4" y="4" width="248" height="248" rx="46" fill="url(#sky)"/>
+  <circle cx="128.0" cy="128.0" r="62" fill="url(#glow)"/>
+  <path d="M128.0 74.0 Q135.56 120.44 170.12 128.0 Q135.56 135.56 128.0 182.0 Q120.44 135.56 85.88 128.0 Q120.44 120.44 128.0 74.0 Z" fill="#fff8e7"/>
+</svg>

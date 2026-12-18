@@ -1,0 +1,16 @@
+[workspace]
+members = ["player"]
+resolver = "3"
+
+[package]
+name = "hesperus-web"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+maud = "0.28"
+wasm-bindgen-cli-support = "=0.2.130"
+
+[profile.release.package.player]
+opt-level = "s"
