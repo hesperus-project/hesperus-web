@@ -4,9 +4,9 @@ use std::{cell::Cell, rc::Rc};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::{JsFuture, spawn_local};
 use web_sys::{
-    Document, Element, Event, EventTarget, HtmlElement, HtmlInputElement, HtmlProgressElement,
-    HtmlVideoElement, IntersectionObserver, IntersectionObserverEntry, IntersectionObserverInit,
-    MediaQueryList, ScrollBehavior, ScrollIntoViewOptions, Window,
+    Document, Element, Event, EventTarget, HtmlElement, HtmlInputElement, HtmlMediaElement,
+    HtmlProgressElement, HtmlVideoElement, IntersectionObserver, IntersectionObserverEntry,
+    IntersectionObserverInit, MediaQueryList, ScrollBehavior, ScrollIntoViewOptions, Window,
 };
 
 type Result<T = ()> = std::result::Result<T, JsValue>;
@@ -18,14 +18,104 @@ struct Player {
     site: HtmlElement,
     video: HtmlVideoElement,
     skip: HtmlElement,
+    loading: Element,
     reduced: Option<MediaQueryList>,
     frame_pending: Cell<bool>,
     last_overlay: Cell<Option<Overlay>>,
     // Counts intro runs, so a late callback from an earlier run is ignored.
     run: Cell<u32>,
+    // Holds the film on its first frame until it can play without stopping.
+    holding: Cell<bool>,
+    // The browser has accepted play() for this run.
+    started: Cell<bool>,
+    // How far the film is buffered, and when that last grew.
+    ahead: Cell<f64>,
+    grew: Cell<f64>,
+    percent: Cell<i32>,
 }
 
 impl Player {
+    /// Gives up holding when buffering stops for this long, as iOS may do while paused.
+    const STUCK_MS: f64 = 4000.0;
+
+    /// The end of the buffered range that contains the playback position.
+    fn buffered_ahead(&self) -> f64 {
+        let now = self.video.current_time();
+        let ranges = self.video.buffered();
+        (0..ranges.length())
+            .filter_map(|i| Some((ranges.start(i).ok()?, ranges.end(i).ok()?)))
+            .find(|&(start, end)| start <= now + 0.1 && end >= now)
+            .map_or(now, |(_, end)| end)
+    }
+
+    fn show_progress(&self, fraction: f64) -> Result {
+        let percent = (fraction * 100.0).floor() as i32;
+        if self.percent.replace(percent) != percent {
+            self.viewer
+                .style()
+                .set_property("--loaded", &percent.to_string())?;
+            self.loading
+                .set_attribute("aria-valuenow", &percent.to_string())?;
+            if let Some(label) = self.loading.query_selector(".ring span")? {
+                label.set_text_content(Some(&format!("{percent}%")));
+            }
+        }
+        Ok(())
+    }
+
+    /// Starts the film once it is buffered to the end, or once the browser expects
+    /// it to play through, and shows the loading screen until then.
+    fn check(self: &Rc<Self>) -> Result {
+        if self.viewer.hidden() || self.zooming() {
+            return Ok(());
+        }
+        let duration = self.video.duration();
+        let ahead = self.buffered_ahead();
+        let known = duration.is_finite() && duration > 0.0;
+        self.show_progress(if known {
+            (ahead / duration).min(1.0)
+        } else {
+            0.0
+        })?;
+        if !self.holding.get() {
+            return Ok(());
+        }
+        let now = js_sys::Date::now();
+        if ahead > self.ahead.get() + 0.01 {
+            self.ahead.set(ahead);
+            self.grew.set(now);
+        }
+        let full = known && ahead >= duration - 0.1;
+        let through = self.video.ready_state() >= HtmlMediaElement::HAVE_ENOUGH_DATA;
+        let stuck = self.started.get() && now - self.grew.get() > Self::STUCK_MS;
+        if full || through || stuck {
+            self.holding.set(false);
+            self.viewer.remove_attribute("data-load")?;
+            if self.started.get() && self.video.paused() {
+                self.play();
+            }
+        } else if self.started.get() && !self.video.paused() {
+            self.video.pause()?;
+            self.video.set_current_time(0.0);
+        }
+        Ok(())
+    }
+
+    /// Checks the buffer twice a second while holding, so a stalled download is noticed.
+    fn watch(self: &Rc<Self>) -> Result {
+        let (player, run) = (self.clone(), self.run.get());
+        let tick = Closure::once_into_js(move || {
+            if player.run.get() != run || !player.holding.get() {
+                return Ok(());
+            }
+            player.check()?;
+            player.watch()
+        });
+        self.window
+            .set_timeout_with_callback_and_timeout_and_arguments_0(tick.unchecked_ref(), 500)?;
+        Ok(())
+    }
+
     fn reduced_motion(&self) -> bool {
         self.reduced.as_ref().is_some_and(MediaQueryList::matches)
     }
@@ -40,25 +130,49 @@ impl Player {
         self.viewer.set_inert(false);
         self.viewer.set_hidden(false);
         self.body.set_attribute("data-intro", "")?;
+        // The loading screen fades in only if the film is still not ready after a moment.
+        self.viewer.set_attribute("data-load", "start")?;
+        self.holding.set(true);
+        self.started.set(false);
+        self.ahead.set(0.0);
+        self.grew.set(js_sys::Date::now());
+        self.video.set_preload("auto");
         self.video.set_current_time(0.0);
         self.sync()?;
+        // play() also starts the download, which iOS does not do for preload alone.
         self.play();
-        Ok(())
+        self.check()?;
+        self.watch()
     }
 
     // The intro has no play button, so open the page if the browser refuses
     // to play, as iOS does in Low Power Mode.
     fn play(self: &Rc<Self>) {
         let (player, run) = (self.clone(), self.run.get());
-        let refused = move || {
-            if player.run.get() == run {
-                let _ = player.show_site();
+        let refused = {
+            let player = player.clone();
+            move || {
+                if player.run.get() == run {
+                    let _ = player.show_site();
+                }
             }
         };
         match self.video.play() {
             Ok(promise) => spawn_local(async move {
-                if JsFuture::from(promise).await.is_err() {
-                    refused();
+                match JsFuture::from(promise).await {
+                    Ok(_) if player.run.get() == run => {
+                        player.started.set(true);
+                        let _ = player.check();
+                    }
+                    Ok(_) => {}
+                    // A pause or a new run interrupted the request. That is not a refusal.
+                    Err(error)
+                        if js_sys::Reflect::get(&error, &"name".into())
+                            .ok()
+                            .and_then(|name| name.as_string())
+                            .as_deref()
+                            == Some("AbortError") => {}
+                    Err(_) => refused(),
                 }
             }),
             Err(_) => refused(),
@@ -70,6 +184,8 @@ impl Player {
             return Ok(());
         }
         self.video.pause()?;
+        self.holding.set(false);
+        self.viewer.remove_attribute("data-load")?;
         self.viewer.set_hidden(true);
         self.body.remove_attribute("data-intro")?;
         self.site.set_inert(false);
@@ -311,16 +427,43 @@ pub fn start() -> Result {
         site: element(&doc, "site")?.dyn_into()?,
         video: element(&doc, "film")?.dyn_into()?,
         skip: element(&doc, "skip")?.dyn_into()?,
+        loading: element(&doc, "loading")?,
         reduced: window.match_media("(prefers-reduced-motion: reduce)")?,
         frame_pending: Cell::new(false),
         last_overlay: Cell::new(None),
         run: Cell::new(0),
+        holding: Cell::new(false),
+        started: Cell::new(false),
+        ahead: Cell::new(0.0),
+        grew: Cell::new(0.0),
+        percent: Cell::new(-1),
         window: window.clone(),
     });
     for event in ["play", "pause", "seeked"] {
         let p = player.clone();
         listen(&player.video, event, move |_| p.sync())?;
     }
+    for event in ["progress", "loadedmetadata", "canplaythrough", "timeupdate"] {
+        let p = player.clone();
+        listen(&player.video, event, move |_| p.check())?;
+    }
+    // After the start, show the loading screen whenever the film runs out of data.
+    let p = player.clone();
+    listen(&player.video, "waiting", move |_| {
+        if p.holding.get() || p.viewer.hidden() || p.zooming() {
+            Ok(())
+        } else {
+            p.viewer.set_attribute("data-load", "stall")
+        }
+    })?;
+    let p = player.clone();
+    listen(&player.video, "playing", move |_| {
+        if p.holding.get() {
+            Ok(())
+        } else {
+            p.viewer.remove_attribute("data-load")
+        }
+    })?;
     let p = player.clone();
     listen(&player.video, "ended", move |_| p.finish())?;
     let p = player.clone();

@@ -144,6 +144,7 @@ name = "hesperus-web"
 version = "0.1.0"
 dependencies = [
  "maud",
+ "serde_json",
  "wasm-bindgen-cli-support",
 ]
 

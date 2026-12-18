@@ -104,8 +104,8 @@ header { position: sticky; top: 14px; margin-top: 20px; z-index: 4; }
 }
 .brand { justify-self: start; font-size: 1.32rem; font-weight: 680; letter-spacing: -.045em; }
 .brand img { width: 34px; }
-/* The 34px mark sits 15px from the edge on every side. */
-.masthead .brand { padding-left: 5px; }
+/* Keeps the mark's corners as far from the rounded end as its top is from the edge. */
+.masthead .brand { padding-left: 12px; }
 nav { gap: 3px; }
 nav a, #theme, .github, .button, #replay {
   justify-content: center;
@@ -291,7 +291,6 @@ body[data-intro] #site { visibility: hidden; height: 100dvh; overflow: hidden; }
   align-items: center;
   justify-content: space-between;
 }
-.film-head img { filter: brightness(0) invert(1); }
 #skip {
   display: inline-flex;
   align-items: center;
@@ -369,6 +368,56 @@ body[data-intro] #site { visibility: hidden; height: 100dvh; overflow: hidden; }
   pointer-events: none;
 }
 .concept span { display: block; text-transform: none; letter-spacing: 0; color: #b6b6bc; }
+
+/* Loading screen. The player sets data-load while the film buffers. It fades in only
+   after a moment, so a fast connection never sees it. Skip intro stays on top. */
+#loading {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  translate: -50% -50%;
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 22px 26px 18px;
+  border-radius: 24px;
+  background: #070708b3;
+  font: 500 .94rem Geist, sans-serif;
+  color: #c9c9c4;
+  white-space: nowrap;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity .2s, visibility 0s .2s;
+}
+#loading .ring { position: relative; display: grid; place-items: center; }
+#loading svg { display: block; rotate: -90deg; fill: none; stroke-width: 3; }
+#loading circle { stroke: #ffffff26; }
+#loading .fill {
+  stroke: var(--accent);
+  stroke-linecap: round;
+  stroke-dasharray: 100;
+  stroke-dashoffset: calc(100 - var(--loaded, 0));
+  transition: stroke-dashoffset .3s;
+}
+#loading .ring span {
+  position: absolute;
+  font: 600 .8rem var(--mono);
+  color: #fafaf8;
+  font-variant-numeric: tabular-nums;
+}
+/* The viewer also waits like this until the player has loaded. */
+#viewer:is([data-load], :not([data-ready])) #loading { opacity: 1; visibility: visible; transition: opacity .3s .4s, visibility 0s .4s; }
+/* Before the start the camera dims behind the loader, and the slogan waits for the film. */
+.frame, #viewer .slogan { transition: opacity .25s; }
+#viewer:is([data-load="start"], :not([data-ready])) :is(.frame, .slogan) { transition-delay: .4s; }
+#viewer:is([data-load="start"], :not([data-ready])) .frame { opacity: .32; }
+#viewer:is([data-load="start"], :not([data-ready])) .slogan { opacity: 0; }
+/* On first paint, start from the plain film so the delay applies there too.
+   These rules cascade normally, so they repeat the selectors above. */
+@starting-style {
+  #viewer:is([data-load], :not([data-ready])) #loading { opacity: 0; visibility: hidden; }
+  #viewer:is([data-load="start"], :not([data-ready])) :is(.frame, .slogan) { opacity: 1; }
+}
 .accent { color: var(--accent); }
 
 body[data-intro="zoom"] #viewer :is(.film-head, .concept, .slogan) { opacity: 0; transition: opacity .2s; }
@@ -630,7 +679,6 @@ footer a .external { width: 13px; }
 @media (max-width: 590px) {
   .brand { font-size: 1.22rem; gap: 6px; }
   .brand img { width: 30px; }
-  .masthead .brand { padding-left: 7px; }
   .github { min-height: 38px; padding-inline: 13px; font-size: .85rem; margin-right: 3px; }
   .tools { gap: 1px; }
   .hero, .detail { padding-top: 38px; gap: 26px; }

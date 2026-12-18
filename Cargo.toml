@@ -10,6 +10,7 @@ publish = false
 
 [dependencies]
 maud = "0.28"
+serde_json = "1"
 wasm-bindgen-cli-support = "=0.2.130"
 
 [profile.release.package.player]

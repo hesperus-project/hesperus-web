@@ -1,4 +1,5 @@
 use maud::{DOCTYPE, Html, html};
+use serde_json::{Value, json};
 use std::collections::HashMap;
 
 macro_rules! emulator_url {
@@ -13,6 +14,9 @@ macro_rules! emulator_url {
 const ORG: &str = "https://github.com/hesperus-project";
 const EMULATOR: &str = emulator_url!("");
 const RESEARCH_PERCENT: f32 = 7.8;
+/// The published address. Canonical links, link previews and the sitemap need full URLs.
+pub const SITE_URL: &str = "https://hesperus-project.github.io/hesperus-web/";
+const PREVIEW_SIZE: (u32, u32) = (1200, 630);
 const FINISHES: [(&str, &str); 6] = [
     ("crimson", "Crimson Red"),
     ("night", "Night Blue"),
@@ -49,17 +53,33 @@ const TOPICS: [Page; 3] = [Page::Roadmap, Page::Blog, Page::Faq];
 
 pub type Versions = HashMap<&'static str, String>;
 
+struct Meta {
+    /// The search result title, which names the site.
+    title: &'static str,
+    /// The link preview title. Apps show the site name beside it.
+    share: &'static str,
+    description: &'static str,
+}
+
 struct Assets<'a> {
     root: &'static str,
     versions: &'a Versions,
 }
 
 impl Assets<'_> {
-    fn url(&self, name: &str) -> String {
+    fn path(&self, name: &str) -> String {
         match self.versions.get(name) {
-            Some(hash) => format!("{}assets/{name}?v={hash}", self.root),
-            None => format!("{}assets/{name}", self.root),
+            Some(hash) => format!("assets/{name}?v={hash}"),
+            None => format!("assets/{name}"),
         }
+    }
+
+    fn url(&self, name: &str) -> String {
+        format!("{}{}", self.root, self.path(name))
+    }
+
+    fn absolute(&self, name: &str) -> String {
+        format!("{SITE_URL}{}", self.path(name))
     }
 }
 
@@ -72,6 +92,69 @@ impl Page {
             Self::Roadmap => "roadmap/",
             Self::Blog => "blog/",
             Self::Faq => "faq/",
+        }
+    }
+
+    pub fn url(self) -> String {
+        format!("{SITE_URL}{}", self.path())
+    }
+
+    /// How the page appears in search results and link previews.
+    fn meta(self) -> Meta {
+        let (title, share, description) = match self {
+            Self::Home => (
+                "Hesperus | Open-source LUMIX S9 emulator and firmware",
+                "Open-source emulator and firmware for the LUMIX S9",
+                "Run the Panasonic LUMIX S9 firmware on Windows, macOS and Linux with Hesperus Emulator. Hesperus Novem, open-source custom firmware for the S9, is coming soon.",
+            ),
+            Self::Emulator => (
+                "Hesperus Emulator | LUMIX S9 firmware emulator",
+                "Hesperus Emulator for the LUMIX S9",
+                "Run the Panasonic LUMIX S9 firmware on Windows, macOS or Linux. Hesperus Emulator is an open-source hardware emulator for the S9, written in Rust.",
+            ),
+            Self::Novem => (
+                "Hesperus Novem | LUMIX S9 custom firmware, coming soon",
+                "Hesperus Novem: custom firmware for the LUMIX S9",
+                "Hesperus Novem is planned open-source custom firmware for the Panasonic LUMIX S9, written from scratch. There is no build to download yet.",
+            ),
+            Self::Roadmap => (
+                "Roadmap for the LUMIX S9 emulator and firmware | Hesperus",
+                "Roadmap for the LUMIX S9 emulator and firmware",
+                "Progress on Hesperus Emulator and Novem, plus what LUMIX S9 firmware updates and independent mods already unlock, such as 1080p at 120 fps and open gate.",
+            ),
+            Self::Blog => (
+                "Blog | Hesperus for the LUMIX S9",
+                "Notes on building Hesperus for the LUMIX S9",
+                "Notes on building Hesperus for the LUMIX S9, from testing the camera controls in the emulator to timing the intro film.",
+            ),
+            Self::Faq => (
+                "LUMIX S9 emulator and firmware FAQ | Hesperus",
+                "LUMIX S9 emulator and firmware FAQ",
+                "Answers about the LUMIX S9 emulator, the firmware and key it needs, other LUMIX models, Novem custom firmware and feature requests.",
+            ),
+        };
+        Meta {
+            title,
+            share,
+            description,
+        }
+    }
+
+    /// The link preview image and its alt text.
+    fn preview(self) -> (&'static str, &'static str) {
+        match self {
+            Self::Emulator => (
+                "preview-emulator.jpg",
+                "Hesperus Emulator showing the S9 controls and a color bar test pattern, with the text: Run the LUMIX S9 firmware on Windows, macOS and Linux.",
+            ),
+            Self::Novem => (
+                "preview-novem.jpg",
+                "Rear of an S9 with an interface concept on its screen, with the text: Hesperus Novem, open-source firmware for the LUMIX S9, coming soon.",
+            ),
+            _ => (
+                "preview.jpg",
+                "A Crimson Red S9 beside the slogan: customizable in MANY forms, moddable in ANY form.",
+            ),
         }
     }
 
@@ -292,51 +375,50 @@ fn glyph(shapes: Html) -> Html {
 pub fn render(page: Page, versions: &Versions) -> Html {
     let root = if page == Page::Home { "./" } else { "../" };
     let assets = Assets { root, versions };
-    let (title, description) = match page {
-        Page::Home => (
-            "Hesperus | Open source for the LUMIX S9",
-            "Explore Hesperus Emulator and Hesperus Novem, two open-source projects for the LUMIX S9.",
-        ),
-        Page::Emulator => (
-            "Hesperus Emulator",
-            "Emulate the LUMIX S9 on Windows, macOS and Linux with a hardware emulator written in Rust.",
-        ),
-        Page::Novem => (
-            "Hesperus Novem | Coming soon",
-            "Hesperus Novem is a planned open-source firmware for the LUMIX S9, written from scratch. Coming soon.",
-        ),
-        Page::Roadmap => (
-            "Roadmap | Hesperus",
-            "Follow LUMIX S9 firmware research and plans for Hesperus Emulator, Novem, USB-C browser controls and an Android app.",
-        ),
-        Page::Blog => (
-            "Blog | Hesperus",
-            "Notes on building Hesperus, from testing the S9 controls in the emulator to timing the camera intro.",
-        ),
-        Page::Faq => (
-            "FAQ | Hesperus",
-            "Answers about running the LUMIX S9 emulator, supported cameras, Novem firmware and feature requests.",
-        ),
-    };
+    let meta = page.meta();
+    let (image, alt) = page.preview();
     html! {
         (DOCTYPE)
         html lang="en" {
             head {
                 meta charset="utf-8";
                 meta name="viewport" content="width=device-width, initial-scale=1";
-                title { (title) }
-                meta name="description" content=(description);
+                title { (meta.title) }
+                meta name="description" content=(meta.description);
+                link rel="canonical" href=(page.url());
+                meta name="robots" content="max-image-preview:large";
+                meta property="og:type" content="website";
+                meta property="og:site_name" content="Hesperus";
+                meta property="og:title" content=(meta.share);
+                meta property="og:description" content=(meta.description);
+                meta property="og:url" content=(page.url());
+                meta property="og:image" content=(assets.absolute(image));
+                meta property="og:image:type" content="image/jpeg";
+                meta property="og:image:width" content=(PREVIEW_SIZE.0);
+                meta property="og:image:height" content=(PREVIEW_SIZE.1);
+                meta property="og:image:alt" content=(alt);
+                meta name="twitter:card" content="summary_large_image";
                 meta name="color-scheme" content="light dark";
                 script {
                     "try { for (const key of ['theme','finish']) { const value = localStorage.getItem('hesperus.' + key); if (value) document.documentElement.dataset[key] = value; } } catch {}"
                     // The player counts the research figures up from zero, so they start hidden.
                     "if (!matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.dataset.count = '';"
                 }
+                // Google Search needs a bitmap icon. Browsers that read SVG take the one after it.
+                link rel="icon" type="image/png" sizes="96x96" href=(assets.url("favicon.png"));
                 link rel="icon" type="image/svg+xml" href=(assets.url("mark.svg"));
+                link rel="apple-touch-icon" href=(assets.url("apple-touch-icon.png"));
                 link rel="preload" as="font" type="font/woff2" href=(format!("{root}assets/geist.woff2")) crossorigin;
                 link rel="stylesheet" href=(assets.url("site.css"));
                 script type="module" {
                     (format!("try {{ const module = await import('{}'); await module.default({{ module_or_path: '{}' }}); }} catch {{ document.getElementById('viewer')?.remove(); delete document.documentElement.dataset.count; }}", assets.url("player.js"), assets.url("player_bg.wasm")))
+                }
+                @if let Some(data) = structured_data(page, &assets) {
+                    script type="application/ld+json" {
+                        // XSS-SAFETY: the JSON comes from constants in this file. Escaping "<"
+                        // keeps any "</script>" in a string from closing the tag.
+                        (Html::from_already_escaped(data.to_string().replace('<', "\\u003c")))
+                    }
                 }
             }
             body {
@@ -349,6 +431,76 @@ pub fn render(page: Page, versions: &Versions) -> Html {
             }
         }
     }
+}
+
+/// Schema.org data for search engines. It repeats facts that the page shows.
+fn structured_data(page: Page, assets: &Assets) -> Option<Value> {
+    let publisher = json!({ "@type": "Organization", "name": "Hesperus", "url": SITE_URL });
+    let data = match page {
+        Page::Home => json!({
+            "@context": "https://schema.org",
+            "@graph": [
+                {
+                    "@type": "WebSite",
+                    "name": "Hesperus",
+                    "alternateName": "Hesperus Project",
+                    "url": SITE_URL,
+                    "inLanguage": "en",
+                },
+                {
+                    "@type": "Organization",
+                    "name": "Hesperus",
+                    "url": SITE_URL,
+                    "logo": assets.absolute("apple-touch-icon.png"),
+                    "sameAs": [ORG],
+                },
+            ],
+        }),
+        Page::Emulator => json!({
+            "@context": "https://schema.org",
+            "@type": "SoftwareApplication",
+            "name": "Hesperus Emulator",
+            "description": page.meta().description,
+            "url": page.url(),
+            "applicationCategory": "DeveloperApplication",
+            "operatingSystem": "Windows, macOS, Linux",
+            "downloadUrl": format!("{EMULATOR}/releases/latest"),
+            "license": "https://spdx.org/licenses/GPL-3.0-or-later.html",
+            "isAccessibleForFree": true,
+            "offers": { "@type": "Offer", "price": "0", "priceCurrency": "EUR" },
+            "screenshot": assets.absolute("emulator.webp"),
+            "publisher": publisher,
+        }),
+        Page::Blog => json!({
+            "@context": "https://schema.org",
+            "@type": "Blog",
+            "name": "Hesperus blog",
+            "url": page.url(),
+            "blogPost": POSTS.iter().map(|post| json!({
+                "@type": "BlogPosting",
+                "headline": post.title,
+                "description": post.summary,
+                "datePublished": post.date,
+                "url": format!("{}#{}", page.url(), post.id),
+                "image": assets.absolute(post.image),
+                "author": publisher,
+            })).collect::<Vec<_>>(),
+        }),
+        _ => return None,
+    };
+    Some(data)
+}
+
+/// Lists every page by its full URL.
+pub fn sitemap() -> String {
+    let mut xml = String::from(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n",
+    );
+    for page in ALL {
+        xml.push_str(&format!("  <url><loc>{}</loc></url>\n", page.url()));
+    }
+    xml.push_str("</urlset>\n");
+    xml
 }
 
 fn site(page: Page, assets: &Assets) -> Html {
@@ -625,6 +777,16 @@ fn viewer(assets: &Assets) -> Html {
             }
             p.slogan aria-hidden="true" { (slogan()) }
             p.concept aria-hidden="true" { "Interface concept" span { "Photo: ESO/Y. Beletsky" } }
+            #loading role="progressbar" aria-label="Loading the intro" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" {
+                .ring {
+                    svg viewBox="0 0 48 48" width="56" height="56" aria-hidden="true" {
+                        circle cx="24" cy="24" r="21" pathLength="100" {}
+                        circle.fill cx="24" cy="24" r="21" pathLength="100" {}
+                    }
+                    span aria-hidden="true" { "0%" }
+                }
+                "Loading the intro"
+            }
         }
     }
 }
@@ -1046,6 +1208,88 @@ mod tests {
         assert!(home.contains("module_or_path: './assets/player_bg.wasm?v=3c'"));
         let novem = render(Page::Novem, &versions).into_string();
         assert!(novem.contains("src=\"../assets/rear.webp?v=2b\""));
+    }
+
+    #[test]
+    fn link_previews_use_full_urls() {
+        assert!(SITE_URL.starts_with("https://") && SITE_URL.ends_with('/'));
+        let versions = Versions::from([("preview.jpg", "4d".to_string())]);
+        for page in ALL {
+            let html = render(page, &versions).into_string();
+            let url = format!("{SITE_URL}{}", page.path());
+            assert!(html.contains(&format!("<link rel=\"canonical\" href=\"{url}\">")));
+            assert!(html.contains(&format!("property=\"og:url\" content=\"{url}\"")));
+            let (image, alt) = page.preview();
+            assert!(crate::ASSETS.contains(&image) && !alt.is_empty());
+            let version = if image == "preview.jpg" { "?v=4d" } else { "" };
+            assert!(html.contains(&format!(
+                "property=\"og:image\" content=\"{SITE_URL}assets/{image}{version}\""
+            )));
+            assert!(html.contains("name=\"twitter:card\" content=\"summary_large_image\""));
+        }
+    }
+
+    #[test]
+    fn titles_and_descriptions_fit_search_results() {
+        let mut seen = Vec::new();
+        for page in ALL {
+            let Meta {
+                title,
+                share,
+                description,
+            } = page.meta();
+            // "Hesperus" alone also names a poem, a town and a spider.
+            assert!(title.len() <= 60 && title.contains("Hesperus"), "{title}");
+            assert!(title.contains("LUMIX S9") || description.contains("LUMIX S9"));
+            assert!(share.contains("LUMIX S9") && !share.ends_with("| Hesperus"));
+            assert!((100..=160).contains(&description.len()), "{description}");
+            assert!(description.contains("LUMIX S9"), "{description}");
+            assert!(!seen.contains(&title) && !seen.contains(&description));
+            seen.extend([title, description]);
+            let html = plain(page);
+            assert!(html.contains(&format!("<title>{title}</title>")));
+            assert!(html.contains(&format!("property=\"og:title\" content=\"{share}\"")));
+        }
+    }
+
+    #[test]
+    fn structured_data_is_valid_json() {
+        let mut found = 0;
+        for page in ALL {
+            let html = plain(page);
+            let Some(start) = html.find("<script type=\"application/ld+json\">") else {
+                continue;
+            };
+            let body = &html[start..];
+            let body = &body[body.find('>').unwrap() + 1..body.find("</script>").unwrap()];
+            let data: Value = serde_json::from_str(body).unwrap();
+            assert_eq!(data["@context"], "https://schema.org");
+            found += 1;
+        }
+        assert_eq!(found, 3);
+        let emulator = structured_data(
+            Page::Emulator,
+            &Assets {
+                root: "../",
+                versions: &Versions::new(),
+            },
+        );
+        assert_eq!(
+            emulator.unwrap()["operatingSystem"],
+            "Windows, macOS, Linux"
+        );
+    }
+
+    #[test]
+    fn the_sitemap_lists_every_page_once() {
+        let xml = sitemap();
+        assert_eq!(xml.matches("<loc>").count(), ALL.len());
+        for page in ALL {
+            assert_eq!(
+                xml.matches(&format!("<loc>{}</loc>", page.url())).count(),
+                1
+            );
+        }
     }
 
     #[test]

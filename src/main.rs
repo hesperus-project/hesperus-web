@@ -6,6 +6,11 @@ use wasm_bindgen_cli_support::Bindgen;
 const ASSETS: &[&str] = &[
     "site.css",
     "mark.svg",
+    "favicon.png",
+    "apple-touch-icon.png",
+    "preview.jpg",
+    "preview-emulator.jpg",
+    "preview-novem.jpg",
     "geist.woff2",
     "geist-mono.woff2",
     "OFL.txt",
@@ -82,6 +87,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         let html = pages::render(page, &versions).into_string();
         fs::write(folder.join("index.html"), html)?;
     }
+    fs::write(dist.join("sitemap.xml"), pages::sitemap())?;
     println!("Built {} pages in dist/", pages::ALL.len());
     Ok(())
 }
