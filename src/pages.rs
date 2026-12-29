@@ -13,7 +13,7 @@ macro_rules! emulator_url {
 
 const ORG: &str = "https://github.com/hesperus-project";
 const EMULATOR: &str = emulator_url!("");
-const RESEARCH_PERCENT: f32 = 7.8;
+const RESEARCH_PERCENT: f32 = 30.2;
 /// The published address. Canonical links, link previews and the sitemap need full URLs.
 pub const SITE_URL: &str = "https://hesperus-project.github.io/hesperus-web/";
 const PREVIEW_SIZE: (u32, u32) = (1200, 630);
